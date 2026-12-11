@@ -1,0 +1,15 @@
+.env
+*.env
+!.env.example
+secrets/
+credentials*.json
+token*.json
+data/
+*.db
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+eval/results*.json
+config/employees.yaml

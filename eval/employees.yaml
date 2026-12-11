@@ -1,0 +1,7 @@
+employees:
+  - {key: aliyev_a, full_name: Alisher Aliyev, aliases: [Alisher, Алишер], telegram_username: alisher_aliyev, google_email: a@example.com, groups: [dasturlash]}
+  - {key: karimova_d, full_name: Dilnoza Karimova, aliases: [Dilnoza, Дилноза], telegram_username: dilnoza_k, google_email: d@example.com, groups: [uslubiy]}
+  - {key: rahimov_b, full_name: Bobur Rahimov, aliases: [Bobur, Бобур], telegram_username: bobur_r, google_email: b@example.com, groups: [dasturlash]}
+groups:
+  dasturlash: ["dasturlash bo'limi"]
+  hamma: ["hamma", "barcha xodimlar", "hammaga"]

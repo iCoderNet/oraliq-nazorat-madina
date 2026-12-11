@@ -1,0 +1,28 @@
+# Xodimlar moslik jadvali: Telegram <-> Google <-> kafedra xodimi.
+# Nusxa oling: cp config/employees.example.yaml config/employees.yaml
+employees:
+  - key: aliyev_a
+    full_name: Alisher Aliyev
+    aliases: [Alisher, Aliyev, "Алишер", "Алиев", "Alisher aka"]
+    telegram_username: alisher_aliyev
+    google_email: alisher.aliyev@example.com
+    groups: [dasturlash, oqituvchilar]
+  - key: karimova_d
+    full_name: Dilnoza Karimova
+    aliases: [Dilnoza, Karimova, "Дилноза", "Dilnoza opa"]
+    telegram_username: dilnoza_k
+    google_email: dilnoza.karimova@example.com
+    groups: [uslubiy, oqituvchilar]
+  - key: rahimov_b
+    full_name: Bobur Rahimov
+    aliases: [Bobur, Rahimov, "Бобур"]
+    telegram_username: bobur_r
+    google_email: bobur.rahimov@example.com
+    groups: [dasturlash, laborantlar]
+
+# Guruh nomlari (xabarda "dasturlash bo'limi" deb yozilsa hammasiga beriladi)
+groups:
+  dasturlash: ["dasturlash bo'limi", "dasturchilar", "программисты"]
+  uslubiy: ["uslubiy bo'lim", "metodistlar"]
+  oqituvchilar: ["barcha o'qituvchilar", "hamma o'qituvchilar", "все преподаватели"]
+  laborantlar: ["laborantlar", "лаборанты"]
