@@ -45,6 +45,11 @@ class FakeCalendar:
     def __init__(self):
         self.events: dict[str, dict] = {}
         self.inserts = 0
+        self.personal: set[int] = set()  # o'z hisobini ulagan xodimlar
+        self.cancelled: list[tuple[str, str | None]] = []
+
+    def account_for(self, employee):
+        return f"emp:{employee['id']}" if employee.get("id") in self.personal else "admin"
 
     async def upsert(self, task, employee, drive_link=None, tg_link=None):
         from app.calendar_service import build_event, event_id_for
@@ -55,7 +60,8 @@ class FakeCalendar:
         self.events[eid] = build_event(task, employee, "Asia/Tashkent", drive_link, tg_link)
         return eid
 
-    async def cancel(self, event_id):
+    async def cancel(self, event_id, account=None):
+        self.cancelled.append((event_id, account))
         self.events.pop(event_id, None)
 
 

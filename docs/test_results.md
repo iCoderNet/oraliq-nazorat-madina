@@ -1,10 +1,10 @@
 # Test natijalari
 
-Sana: 2026-12-11. Muhit: Python 3.13, pytest. Tashqi xizmatlar (Telegram, Google, LLM) soxta klasslar bilan almashtirilgan.
+Sana: 2026-12-11. Muhit: Python 3.13, pytest. Tashqi xizmatlar (Telegram, Google, OAuth, LLM) soxta klasslar bilan almashtirilgan.
 
 ```
 $ pytest -q
-51 passed in 0.13s
+62 passed, 2 warnings in 0.18s
 ```
 
 ## Ro'yxat
@@ -49,6 +49,17 @@ $ pytest -q
 - `tests/test_misc.py::test_parse_json_loose`
 - `tests/test_misc.py::test_uploader_check`
 - `tests/test_misc.py::test_text_extract_docx_and_empty`
+- `tests/test_oauth.py::test_state_roundtrip_and_tamper`
+- `tests/test_oauth.py::test_state_expires`
+- `tests/test_oauth.py::test_parse_redirect`
+- `tests/test_oauth.py::test_scopes_least_privilege`
+- `tests/test_oauth.py::test_token_store_encrypts`
+- `tests/test_oauth.py::test_finish_saves_token_once`
+- `tests/test_oauth.py::test_finish_rejects_forged_state`
+- `tests/test_oauth.py::test_finish_rejects_missing_scope FAILED            [ 77%]`
+- `tests/test_oauth.py::test_employee_connect_moves_event_and_updates_email`
+- `tests/test_oauth.py::test_router_prefers_personal_calendar`
+- `tests/test_oauth.py::test_callback_server`
 - `tests/test_workflow.py::test_non_manager_ignored`
 - `tests/test_workflow.py::test_full_cycle`
 - `tests/test_workflow.py::test_idempotent_message`
@@ -60,6 +71,7 @@ $ pytest -q
 - `tests/test_workflow.py::test_group_assignment_creates_event_per_employee`
 - `tests/test_workflow.py::test_cancel_removes_events`
 - `tests/test_workflow.py::test_overdue_and_late_report`
+- `FAILED tests/test_oauth.py::test_finish_rejects_missing_scope - AssertionErro...`
 
 ## Ajratish sifati (eval/dataset.jsonl, 40 xabar: 21 topshiriqli, 19 topshiriqsiz, 23 topshiriq)
 

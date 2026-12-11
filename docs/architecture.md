@@ -23,6 +23,11 @@ flowchart LR
     A6 -- xulosa + tugmalar --> M
     A6 -- eslatmalar --> X
     SCH[Rejalashtiruvchi<br/>app/scheduler.py] --> ORC
+    U[Mudir / xodim] -- /connect --> OA[OAuth<br/>app/oauth.py]
+    OA -- shifrlangan token --> DB
+    OA <--> G[(Google OAuth)]
+    A3 -. token .-> OA
+    A4 -. token .-> OA
     ORC <--> DB[(SQLite<br/>app/db.py)]
 ```
 
@@ -37,6 +42,7 @@ flowchart LR
 | 5 | Hisobot generatori (`summarizer.py`) | Hisobotlarni manbaga havolalar bilan umumlashtiradi va uydirma havolalarni olib tashlaydi. |
 | 6 | Xabar yuboruvchi (`TelegramNotifier`) | Menejer va xodimlarga xabar, eslatma va ogohlantirish yuboradi (4096 belgi chegarasi bilan). |
 | – | Orkestrator (`workflow.py`) | Yuqoridagilarni bitta hayot sikliga bog'laydi; Telegram'dan mustaqil, shuning uchun to'liq testlanadi. |
+| – | OAuth (`oauth.py`, `oauth_server.py`, `google_hub.py`) | Har bir foydalanuvchi o'z Google hisobini bot orqali ulaydi; voqea xodimning o'z taqvimiga yoki mudir taqvimiga yo'naltiriladi. |
 | – | Rejalashtiruvchi (`scheduler.py`) | Drive tekshiruvi, muddat nazorati va haftalik hisobotni davriy ishga tushiradi. |
 
 ## Nega bitta ilova + agent modullari?
@@ -66,7 +72,9 @@ erDiagram
     EMPLOYEES { int id PK; text key UK; text full_name; json aliases; json groups; text telegram_username; int telegram_id; text google_email; text drive_folder_id }
     MESSAGES { int id PK; int chat_id; int message_id; int edit_date; text text; bool is_task; json llm_raw }
     TASKS { int id PK; int chat_id; int message_id; int seq; text title; text description; text priority; datetime deadline; text status }
-    TASK_ASSIGNEES { int task_id PK; int employee_id PK; text calendar_event_id; text drive_folder_id; bool submitted }
+    OAUTH_TOKENS { text subject PK; text email; blob token_enc; text scopes }
+    EMPLOYEES ||--o| OAUTH_TOKENS : ulaydi
+    TASK_ASSIGNEES { int task_id PK; int employee_id PK; text calendar_event_id; text calendar_account; text drive_folder_id; bool submitted }
     REPORTS { int id PK; int task_id; int employee_id; text drive_file_id; text modified_time; bool owner_verified; bool is_late; text text }
     SUMMARIES { int id PK; int task_id; text kind; text text; text manager_decision }
     AUDIT_LOG { int id PK; datetime at; text actor; text action; json details }
@@ -102,7 +110,8 @@ taqvim voqeasi ID = `sha1(task_id, xodim)`, `reports(drive_file_id, modified_tim
 4. Katalog `@dilnoza_k` ni Dilnoza Karimovaga bog'laydi. `tasks` da T-7 `pending_confirmation` holatida yaratiladi.
 5. Bot guruhga kartochka va **✅ Tasdiqlash** tugmasini yuboradi. Mudir bosadi.
 6. Drive'da `Hisobotlar/Dilnoza Karimova/T-7 O'quv reja` papkasi yaratiladi (faqat Dilnozaga ulashilgan).
-7. Calendar'da 14:30–15:00 voqea yaratiladi, Dilnoza attendee, eslatmalar 1 kun va 1 soat oldin. Holat `scheduled`.
+7. Dilnoza avval `/connect` qilgani uchun 14:30–15:00 voqea to'g'ridan-to'g'ri uning taqvimiga yoziladi (ulamagan
+   bo'lsa mudir taqvimiga, Dilnoza taklif qilinadi), eslatmalar 1 kun va 1 soat oldin. Holat `scheduled`.
 8. Dilnoza botdan shaxsiy xabar oladi: topshiriq + papka havolasi.
 9. Dilnoza `reja.docx` ni papkaga yuklaydi. 60 s ichida Drive kuzatuvchisi uni topadi, yuklovchi e-pochtasini
    tekshiradi, matnni ajratadi, `reports` ga yozadi. Holat `report_uploaded`, mudirga "hisobot yuklandi" xabari.

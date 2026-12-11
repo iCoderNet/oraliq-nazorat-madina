@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS task_assignees (
     task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     employee_id INTEGER NOT NULL REFERENCES employees(id),
     calendar_event_id TEXT,
+    calendar_account TEXT,                  -- 'admin' yoki 'emp:<id>' (voqea qaysi hisob taqvimida)
     drive_folder_id TEXT,
     submitted INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(task_id, employee_id)
@@ -117,6 +118,13 @@ class Database:
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(task_assignees)")}
+        if "calendar_account" not in cols:
+            self.conn.execute("ALTER TABLE task_assignees ADD COLUMN calendar_account TEXT")
+            self.conn.commit()
 
     # ---------- umumiy ----------
     def q(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
@@ -163,6 +171,9 @@ class Database:
         if not r and username:
             r = self.one("SELECT * FROM employees WHERE telegram_username=?", (username.lstrip("@").lower(),))
         return self._emp(r) if r else None
+
+    def set_google_email(self, emp_id: int, email: str) -> None:
+        self.ex("UPDATE employees SET google_email=? WHERE id=?", (email.lower(), emp_id))
 
     def link_telegram(self, emp_id: int, tg_id: int) -> None:
         self.ex("UPDATE employees SET telegram_id=? WHERE id=?", (tg_id, emp_id))

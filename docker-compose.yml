@@ -3,6 +3,8 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    ports:
+      - "8080:8080"   # Google OAuth qaytish manzili (/oauth/callback)
     volumes:
       - ./data:/app/data
       - ./secrets:/app/secrets

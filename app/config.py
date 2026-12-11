@@ -25,6 +25,10 @@ class Settings:
     google_client_secret_file: str = "secrets/client_secret.json"
     google_token_file: str = "secrets/token.json"
     google_calendar_id: str = "primary"
+    oauth_redirect_url: str = "http://localhost:8080/oauth/callback"
+    oauth_listen_host: str = "0.0.0.0"
+    oauth_listen_port: int = 8080
+    token_encryption_key: str = ""
     drive_root_folder_id: str = ""
     timezone: str = "Asia/Tashkent"
     database_path: str = "data/app.db"
@@ -57,6 +61,10 @@ def load_settings() -> Settings:
         google_client_secret_file=e("GOOGLE_CLIENT_SECRET_FILE", "secrets/client_secret.json"),
         google_token_file=e("GOOGLE_TOKEN_FILE", "secrets/token.json"),
         google_calendar_id=e("GOOGLE_CALENDAR_ID", "primary"),
+        oauth_redirect_url=e("OAUTH_REDIRECT_URL", "http://localhost:8080/oauth/callback"),
+        oauth_listen_host=e("OAUTH_LISTEN_HOST", "0.0.0.0"),
+        oauth_listen_port=int(e("OAUTH_LISTEN_PORT", "8080")),
+        token_encryption_key=e("TOKEN_ENCRYPTION_KEY", ""),
         drive_root_folder_id=e("DRIVE_ROOT_FOLDER_ID", ""),
         timezone=e("TIMEZONE", "Asia/Tashkent"),
         database_path=e("DATABASE_PATH", "data/app.db"),

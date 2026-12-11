@@ -88,13 +88,18 @@ o'z vaqtida yuborilgan eslatmalar ulushi, o'z vaqtida topshirilgan hisobotlar ul
 
 ## 4. Google Calendar
 
-* Kafedra Workspace ishlatmagani uchun **bitta kafedra Google hisobi OAuth 2.0** orqali ruxsat beradi.
-  Oddiy service account boshqalarni attendee sifatida taklif qila olmaydi (domain-wide delegation kerak).
-  Workspace bo'lsa `google_auth.py` ni service account + DWD ga almashtirish kifoya.
-* **Scope'lar:** `calendar.events`, `drive.file`, `drive.readonly` - taqvim sozlamalari yoki boshqa fayllarni
-  o'zgartirish huquqi yo'q (eng kam huquq tamoyili: token o'g'irlansa zarar cheklangan).
-* **Umumiy "Topshiriqlar" taqvimi** + xodim attendee: mudir hamma topshiriqni bitta joyda ko'radi, xodim taklifni
-  o'z taqvimida ko'radi. Shaxsiy taqvimga to'g'ridan-to'g'ri yozish har bir xodimdan alohida OAuth talab qilardi.
+* **Ulanish bot orqali (OAuth 2.0, `/connect`).** Har bir foydalanuvchi o'z Google hisobini o'zi ulaydi:
+  bot imzolangan `state` va PKCE bilan Google ruxsat havolasini yuboradi, Google kodni `/oauth/callback` ga qaytaradi
+  (yoki foydalanuvchi manzilni botga nusxalaydi), token **Fernet bilan shifrlanib** bazaga yoziladi va muddati o'tganda
+  avtomatik yangilanadi. Workspace va domain-wide delegation kerak emas. Ulangan hisobning e-pochtasi Google'dan olinadi,
+  shuning uchun moslik jadvalidagi `google_email` ham avtomatik to'ldiriladi.
+* **Scope'lar (eng kam huquq):** xodim - faqat `calendar.events` (+ e-pochtasini bilish uchun `openid email`);
+  mudir - `calendar.events`, `drive.file`, `drive.readonly`. Taqvim sozlamalari, kontaktlar yoki pochtaga huquq yo'q:
+  token o'g'irlansa ham zarar cheklangan.
+* **Voqea qayerga yoziladi:** xodim o'z hisobini ulagan bo'lsa - to'g'ridan-to'g'ri uning **shaxsiy taqvimiga**.
+  Ulamagan bo'lsa - mudir taqvimiga yoziladi va xodim **attendee** sifatida taklif qilinadi (taklifni qabul qilishi kerak).
+  Xodim keyinroq ulansa, ochiq topshiriqlari mudir taqvimidan uning taqvimiga avtomatik ko'chiriladi.
+  Qaysi hisobda turgani `task_assignees.calendar_account` da saqlanadi.
 * **Muddat ko'rinishi:** muddatdan 30 daqiqa oldin boshlanib, muddatda tugaydigan voqea; eslatmalar 1 kun va 1 soat oldin.
 * **Tavsif:** topshiriq ID, matn, muddat, ustuvorlik, Drive papkasi havolasi, asl Telegram xabari havolasi.
 * **Yangilash/bekor qilish:** `task_assignees.calendar_event_id` bog'lanishni saqlaydi; tahrirda `events.update`,
@@ -136,6 +141,9 @@ o'z vaqtida yuborilgan eslatmalar ulushi, o'z vaqtida topshirilgan hisobotlar ul
 ## 7. Xavfsizlik va chidamlilik
 
 * **Kalitlar** faqat `.env` va `secrets/` da; ikkalasi `.gitignore` da. Repoda faqat `.env.example`.
+  Foydalanuvchilarning Google tokenlari bazada shifrlangan (`TOKEN_ENCRYPTION_KEY` yoki `secrets/token_key`).
+  OAuth `state` HMAC bilan imzolangan, 15 daqiqa amal qiladi va bir marta ishlatiladi (CSRF va qayta ishlatishdan himoya).
+  Foydalanuvchi `/disconnect` bilan yoki myaccount.google.com/permissions orqali ruxsatni istalgan payt qaytarib oladi.
 * **Tashqi LLM xavfi:** ichki yozishmalar OpenRouter va model provayderiga o'tadi. Choralar: telefon va e-pochta yashiriladi
   (`LLM_REDACT_PII=1`), salomlashish kabi xabarlar LLM'ga umuman yuborilmaydi, OpenRouter'da ma'lumotni saqlamaydigan
   provayderlarni tanlash mumkin. `LLM_MODEL` va `OPENROUTER_BASE_URL` orqali mahalliy model (masalan, Ollama'ning
@@ -159,14 +167,15 @@ o'z vaqtida yuborilgan eslatmalar ulushi, o'z vaqtida topshirilgan hisobotlar ul
 * **Chekka holatlar:** o'tib ketgan sana, noma'lum va bir xil ismli xodim, bo'sh fayl, kech yuklangan fayl, begona yuklovchi,
   takroriy xabar, tahrir, aralash til, prompt injection (dataset #38).
 * **Joylashtirish:** Docker (`docker compose up -d`, `restart: unless-stopped`) yoki istalgan VPS.
-* **Yangi kafedraga ulash (~20 daq):** BotFather token → `.env` → `employees.yaml` → `scripts/google_auth.py` →
-  `scripts/create_drive_root.py` → `docker compose up -d`.
+* **Yangi kafedraga ulash (~20 daq):** BotFather token → Google Cloud'da OAuth client → `.env` → `employees.yaml` →
+  `docker compose up -d` → mudir va xodimlar botga `/connect`.
 * **Xarajat (taxminan, oyiga):** VPS $5. LLM: oyiga ~300 xabar va ~60 hisobot (10 xodim) ≈ $1–3;
   100 xodim ≈ $10–25. Google API va Telegram bepul.
 
 ## Cheklovlar va keyingi versiya
 
 * O'chirilgan xabarlar avtomatik bekor qilinmaydi (Bot API bildirmaydi).
+* Google ilovasi tekshiruvdan o'tmagan: *Testing* holatida tokenlar 7 kunda eskiradi, *Production* da "unverified app" ogohlantirishi chiqadi.
 * Drive polling 60 s kechikish beradi; katta hajmda `changes.watch` ga o'tish kerak.
 * Ovozli xabarlarni matnga o'girish (Whisper) qo'shish.
 * Web-panel (topshiriqlar jadvali, statistika).

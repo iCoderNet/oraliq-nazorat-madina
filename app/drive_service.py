@@ -37,6 +37,10 @@ class DriveService:
         return cls(build("drive", "v3", credentials=creds, cache_discovery=False), root_folder_id)
 
     # ---------- papkalar ----------
+    def create_root(self, name: str) -> str:
+        meta = {"name": name, "mimeType": FOLDER}
+        return with_retry(lambda: self.svc.files().create(body=meta, fields="id").execute())["id"]
+
     def _find_or_create_folder(self, name: str, parent: str) -> str:
         safe = name.replace("'", "\\'")
         q = f"name = '{safe}' and '{parent}' in parents and mimeType = '{FOLDER}' and trashed = false"

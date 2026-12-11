@@ -8,4 +8,5 @@ COPY scripts ./scripts
 COPY config/employees.example.yaml ./config/
 RUN useradd -m bot && mkdir -p data secrets && chown -R bot /app
 USER bot
+EXPOSE 8080
 CMD ["python", "-m", "app.main"]

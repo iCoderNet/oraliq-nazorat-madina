@@ -18,6 +18,8 @@ Mudir xabari → LLM tahlil → ✅ tasdiq → Calendar voqeasi + Drive papka �
 - Drive: har bir xodim va topshiriq uchun alohida papka; DOCX, PDF, XLSX, Google Docs/Sheets, rasm.
 - Kech yuklangan va begona shaxs yuklagan fayllarni belgilaydi; muddat o'tsa eslatma va ogohlantirish.
 - Xulosadagi har bir da'vo manba faylga havola qiladi; uydirma havolalar olib tashlanadi.
+- Google'ga ulanish bot ichida: mudir va xodimlar `/connect` bilan o'z hisobini ulaydi, topshiriq xodimning
+  o'z taqvimiga tushadi; tokenlar shifrlangan holda saqlanadi.
 - LLM OpenRouter orqali - model `.env` da almashtiriladi.
 
 ## Tez boshlash
@@ -25,7 +27,7 @@ Mudir xabari → LLM tahlil → ✅ tasdiq → Calendar voqeasi + Drive papka �
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env && cp config/employees.example.yaml config/employees.yaml
-pytest -q                               # 51 ta test
+pytest -q                               # 62 ta test
 python eval/run_eval.py --mode rule     # ajratish sifati (API kalitsiz)
 python -m app.main                      # botni ishga tushirish (.env to'ldirilgach)
 ```
@@ -55,10 +57,13 @@ app/
   summarizer.py        Hisobot generatori
   workflow.py          Orkestrator (to'liq sikl)
   scheduler.py         Davriy ishlar
+  oauth.py             Google OAuth (/connect), shifrlangan tokenlar
+  oauth_server.py      OAuth qaytish manzili (aiohttp)
+  google_hub.py        Qaysi Google hisobidan foydalanishni tanlash
   db.py, models.py     SQLite va holatlar
 eval/                  40 xabarlik test to'plami va baholash skripti
 tests/                 pytest testlari
-scripts/               Google OAuth va Drive papkasini yaratish
+scripts/               (ixtiyoriy) eski usul: tokenni fayl orqali olish
 ```
 
 ## Xavfsizlik

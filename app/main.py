@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -11,7 +12,10 @@ from .config import load_settings
 from .db import Database
 from .employees import Directory
 from .extractor import LLMExtractor
+from .google_hub import CalendarRouter, GoogleHub, LazyDrive
 from .llm import OpenRouterClient
+from .oauth import OAuthManager, TokenStore, load_or_create_key
+from .oauth_server import build_app, start_server
 from .scheduler import run_scheduler
 from .summarizer import Summarizer
 from .workflow import Workflow
@@ -38,25 +42,34 @@ async def main() -> None:
     directory = Directory.from_yaml(db, s.employees_file)
     llm = OpenRouterClient(s.openrouter_api_key, s.llm_model, s.openrouter_base_url)
 
-    calendar = drive = None
-    try:
-        from .calendar_service import CalendarService
-        from .drive_service import DriveService
+    # ---- Google: bot orqali OAuth (/connect) ----
+    key = load_or_create_key(s.token_encryption_key)
+    store = TokenStore(db, key)
+    oauth = OAuthManager(store, s.google_client_secret_file, s.oauth_redirect_url,
+                         hashlib.sha256(b"state:" + key).digest())
+    if not oauth.configured:
+        log.warning("%s topilmadi: /connect ishlamaydi, Calendar/Drive o'chirilgan", s.google_client_secret_file)
+
+    def token_file_loader():
         from .google_auth import load_credentials
 
-        creds = load_credentials(s.google_token_file)
-        calendar = CalendarService.from_credentials(creds, s.google_calendar_id, s.timezone)
-        if s.drive_root_folder_id:
-            drive = DriveService.from_credentials(creds, s.drive_root_folder_id)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("Google xizmatlari ulanmadi (%s). Bot Calendar/Drive'siz ishlaydi.", exc)
+        return load_credentials(s.google_token_file) if Path(s.google_token_file).exists() else None
+
+    hub = GoogleHub(oauth, s.timezone, s.google_calendar_id, s.drive_root_folder_id, token_file_loader)
 
     bot, dp = create_bot(s.telegram_bot_token)
+    notifier = TelegramNotifier(bot)
     wf = Workflow(db=db, directory=directory,
                   extractor=LLMExtractor(llm, s.tz, s.default_deadline_time, s.llm_redact_pii),
-                  notifier=TelegramNotifier(bot), calendar=calendar, drive=drive, summarizer=Summarizer(llm),
-                  manager_ids=s.manager_ids, tz=s.tz, auto_confirm=s.auto_confirm)
-    dp.include_router(build_router(wf, s.allowed_chat_ids))
+                  notifier=notifier, calendar=CalendarRouter(hub), drive=LazyDrive(hub, store.kv_get, store.kv_set),
+                  summarizer=Summarizer(llm), manager_ids=s.manager_ids, tz=s.tz, auto_confirm=s.auto_confirm)
+    dp.include_router(build_router(wf, s.allowed_chat_ids, oauth))
+
+    async def on_connected(res, *_):
+        text = await wf.on_google_connected(res.subject, res.telegram_id, res.email)
+        await notifier.send(res.telegram_id, text)
+
+    runner = await start_server(build_app(oauth, on_connected), s.oauth_listen_host, s.oauth_listen_port)
 
     log.info("Bot ishga tushdi. Model: %s", s.llm_model)
     sched = asyncio.create_task(run_scheduler(wf, s.drive_poll_seconds, s.deadline_check_seconds,
@@ -65,6 +78,7 @@ async def main() -> None:
         await dp.start_polling(bot, allowed_updates=["message", "edited_message", "callback_query"])
     finally:
         sched.cancel()
+        await runner.cleanup()
         await llm.close()
 
 

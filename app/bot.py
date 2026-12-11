@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 
@@ -17,6 +18,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from .dates import human
 from .models import TaskStatus
+from .oauth import OAuthManager, parse_redirect
 from .text_utils import split_message
 from .workflow import Reply, Workflow
 
@@ -44,7 +46,7 @@ class TelegramNotifier:
                 log.exception("Xabar yuborilmadi chat=%s", chat_id)
 
 
-def build_router(wf: Workflow, allowed_chats: set[int]) -> Router:
+def build_router(wf: Workflow, allowed_chats: set[int], oauth: OAuthManager | None = None) -> Router:
     r = Router()
     groups = F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP})
 
@@ -67,9 +69,11 @@ def build_router(wf: Workflow, allowed_chats: set[int]) -> Router:
         if emp:
             wf.db.link_telegram(emp.id, msg.from_user.id)
             await msg.answer(f"Salom, {html.escape(emp.full_name)}! Endi topshiriqlar va eslatmalar shu yerga keladi.\n"
+                             "/connect - Google Calendar'ingizni ulash (topshiriqlar o'z taqvimingizga tushadi)\n"
                              "/tasks - mening topshiriqlarim")
         elif msg.from_user.id in wf.manager_ids:
-            await msg.answer("Salom! Siz menejer sifatida ro'yxatdasiz. /tasks, /report T-1, /weekly, /cancel T-1, /search so'z")
+            await msg.answer("Salom! Siz menejer sifatida ro'yxatdasiz.\n/connect - Google Calendar va Drive'ni ulash\n"
+                             "/tasks, /report T-1, /weekly, /cancel T-1, /search so'z")
         else:
             await msg.answer("Siz xodimlar ro'yxatida topilmadingiz. Administratorga Telegram username'ingizni yuboring.")
 
@@ -92,6 +96,57 @@ def build_router(wf: Workflow, allowed_chats: set[int]) -> Router:
         lines = [f"• T-{t['id']} {html.escape(t['title'])} — {t['status']}"
                  + (f", {human(datetime.fromisoformat(t['deadline']))}" if t["deadline"] else "") for t in rows]
         await msg.reply("\n".join(lines))
+
+    # ---------- Google hisobini ulash ----------
+    def subject_of(msg: Message) -> tuple[str | None, str | None]:
+        if msg.from_user.id in wf.manager_ids:
+            return "manager", None
+        emp = wf.db.employee_by_telegram(msg.from_user.id, msg.from_user.username)
+        if emp:
+            wf.db.link_telegram(emp.id, msg.from_user.id)
+            return f"emp:{emp.id}", emp.google_email
+        return None, None
+
+    @r.message(Command("connect"), F.chat.type == ChatType.PRIVATE)
+    async def connect(msg: Message):
+        if not oauth or not oauth.configured:
+            return await msg.reply("Google ulanishi hali sozlanmagan (administrator client_secret.json ni qo'yishi kerak).")
+        subject, hint = subject_of(msg)
+        if not subject:
+            return await msg.reply("Siz xodimlar ro'yxatida topilmadingiz.")
+        url = oauth.start(subject, msg.from_user.id, hint)
+        what = ("taqvim va Drive (hisobot papkalari)" if subject == "manager" else "faqat taqvimga voqea qo'shish")
+        text = (f"🔗 Google hisobingizni ulash uchun quyidagi tugmani bosing va ruxsat bering.\n"
+                f"So'raladigan ruxsat: {what}.\n\n"
+                "Ruxsatdan keyin sahifa ochilmasa, brauzerning manzil satridagi to'liq manzilni nusxalab shu yerga yuboring.\n"
+                "Havola 15 daqiqa amal qiladi.")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Google bilan ulash", url=url)]])
+        await msg.answer(text, reply_markup=kb)
+
+    @r.message(Command("disconnect"), F.chat.type == ChatType.PRIVATE)
+    async def disconnect(msg: Message):
+        subject, _ = subject_of(msg)
+        if subject and oauth:
+            oauth.store.delete(subject)
+            wf.db.log("oauth", "disconnected", subject=subject)
+        await msg.reply("Google hisobi uzildi. To'liq bekor qilish uchun myaccount.google.com/permissions sahifasida ham ilovani o'chiring.")
+
+    @r.message(F.chat.type == ChatType.PRIVATE, F.text.contains("code=") & F.text.contains("state="))
+    async def pasted_redirect(msg: Message):
+        if not oauth:
+            return
+        parsed = parse_redirect(msg.text)
+        if not parsed:
+            return await msg.reply("Manzil to'liq emas. Brauzerdagi butun manzilni yuboring.")
+        try:
+            res = await asyncio.to_thread(oauth.finish, *parsed)
+        except Exception as exc:  # noqa: BLE001
+            return await msg.reply(f"❌ {html.escape(str(exc))}")
+        try:
+            await msg.delete()  # kod bir martalik, lekin chatda qolmagani ma'qul
+        except Exception:  # noqa: BLE001
+            pass
+        await msg.answer(await wf.on_google_connected(res.subject, res.telegram_id, res.email))
 
     # ---------- menejer buyruqlari ----------
     def task_arg(cmd: CommandObject) -> int | None:

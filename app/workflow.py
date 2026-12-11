@@ -161,10 +161,15 @@ class Workflow:
                 self.db.set_employee_folder(a["employee_id"], emp_folder)
                 self.db.set_assignee_field(task_id, a["employee_id"], drive_folder_id=folder)
             if self.calendar and t["deadline"]:
+                emp = {"id": a["employee_id"], "key": a["key"], "google_email": a["google_email"]}
+                account = self.calendar.account_for(emp)
+                if a["calendar_event_id"] and a["calendar_account"] and a["calendar_account"] != account:
+                    # xodim keyinroq o'z hisobini uladi - eski voqeani mudir taqvimidan ko'chiramiz
+                    await self.calendar.cancel(a["calendar_event_id"], a["calendar_account"])
                 eid = await self.calendar.upsert(
-                    t, {"key": a["key"], "google_email": a["google_email"]},
-                    folder_link(folder) if folder else None, self.tg_link(t["chat_id"], t["message_id"]))
-                self.db.set_assignee_field(task_id, a["employee_id"], calendar_event_id=eid)
+                    t, emp, folder_link(folder) if folder else None, self.tg_link(t["chat_id"], t["message_id"]))
+                if eid:
+                    self.db.set_assignee_field(task_id, a["employee_id"], calendar_event_id=eid, calendar_account=account)
         self.db.log("calendar", "synced", task_id)
 
     async def cancel(self, task_id: int, actor: str = "manager") -> str:
@@ -175,10 +180,36 @@ class Workflow:
             return f"T-{task_id} ni bekor qilib bo'lmaydi (holati: {t['status']})."
         for a in self.db.assignees(task_id):
             if self.calendar and a["calendar_event_id"]:
-                await self.calendar.cancel(a["calendar_event_id"])
+                await self.calendar.cancel(a["calendar_event_id"], a["calendar_account"])
             if a["telegram_id"] and t["status"] in {s.value for s in OPEN_STATUSES}:
                 await self.notifier.send(a["telegram_id"], f"🚫 T-{task_id} «{html.escape(t['title'])}» bekor qilindi.")
         return f"🚫 T-{task_id} bekor qilindi."
+
+    # =============== Google hisobini ulash ===============
+    async def on_google_connected(self, subject: str, telegram_id: int, email: str | None) -> str:
+        if subject == "manager":
+            self.db.log("oauth", "manager_connected", email=email)
+            return (f"✅ Google hisobingiz ulandi: {html.escape(email or '')}\n"
+                    "Drive'da «Kafedra hisobotlari» papkasi avtomatik yaratiladi, topshiriqlar taqvimingizga yoziladi.")
+        emp_id = int(subject.split(":")[1])
+        emp = self.db.employee(emp_id)
+        note = ""
+        if email and emp and (emp.google_email or "").lower() != email.lower():
+            if emp.google_email:
+                note = f"\n(Ro'yxatdagi e-pochta {html.escape(emp.google_email)} edi, {html.escape(email)} ga yangilandi.)"
+                await self._to_managers(f"ℹ️ {html.escape(emp.full_name)} Google hisobini uladi: {html.escape(email)} "
+                                        f"(avval {html.escape(emp.google_email)})")
+            self.db.set_google_email(emp_id, email)
+        self.db.log("oauth", "employee_connected", employee=emp_id, email=email)
+        moved = 0
+        for t in self.db.q("""SELECT t.id FROM tasks t JOIN task_assignees a ON a.task_id=t.id
+                              WHERE a.employee_id=? AND t.status IN (?,?,?,?)""",
+                           (emp_id, *(s.value for s in OPEN_STATUSES))):
+            await self._sync_calendar(t["id"])
+            moved += 1
+        extra = f"\nOchiq {moved} ta topshiriq taqvimingizga qo'shildi." if moved else ""
+        return (f"✅ Google hisobingiz ulandi: {html.escape(email or '')}\n"
+                f"Endi topshiriqlar to'g'ridan-to'g'ri sizning Google Calendar'ingizga yoziladi.{extra}{note}")
 
     # =============== 4-5. Drive hisobotlarini yig'ish ===============
     async def poll_drive(self) -> int:
